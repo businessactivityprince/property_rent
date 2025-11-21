@@ -1,0 +1,66 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<div class="app-container">
+  <div class="main-content">
+    <div class="top-bar">
+      <button class="menu-btn" id="menuBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+      </button>
+      <span class="page-title">Add Expense</span>
+      <div class="top-bar-right"></div>
+    </div>
+    <div class="content-area">
+      <div class="card">
+        <div class="card-header">
+          <h2>New Expense</h2>
+        </div>
+        <div class="card-body">
+          <div class="form-group">
+            <label>Expense Type</label>
+            <input type="text" id="type" class="form-control" placeholder="Enter expense type (e.g., Electricity, Maintenance)">
+          </div>
+          <div class="form-group">
+            <label>Amount</label>
+            <input type="number" id="amount" class="form-control" placeholder="Enter amount">
+          </div>
+          <button class="btn btn-primary btn-block" id="addBtn">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            Add Expense
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script>
+  const db = firebase.firestore();
+
+  document.getElementById("addBtn").onclick = async () => {
+    const type = document.getElementById("type").value;
+    const amount = parseInt(document.getElementById("amount").value);
+
+    if (!type || !amount) {
+      Swal.fire("Error", "Please fill all fields", "error");
+      return;
+    }
+
+    await db.collection("expense").add({
+      type: type,
+      amount: amount,
+      timestamp: Date.now()
+    });
+
+    Swal.fire("Success", "Expense added successfully", "success");
+    document.getElementById("type").value = "";
+    document.getElementById("amount").value = "";
+  };
+</script>
+<script src="auth.js"></script>

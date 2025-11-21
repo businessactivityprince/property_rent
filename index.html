@@ -1,0 +1,169 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<div class="app-container">
+  <div class="main-content">
+    <div class="top-bar">
+      <button class="menu-btn" id="menuBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+      </button>
+      <span class="page-title">Dashboard</span>
+      <div class="top-bar-right"></div>
+    </div>
+    <div class="content-area">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <h3>Total Tenants</h3>
+          <div class="value" id="totalTenant">0</div>
+        </div>
+        <div class="stat-card">
+          <h3>Total Rooms</h3>
+          <div class="value" id="totalRooms">0</div>
+        </div>
+        <div class="stat-card">
+          <h3>Vacant Rooms</h3>
+          <div class="value" id="vacantRooms">0</div>
+        </div>
+        <div class="stat-card">
+          <h3>Pending Rent</h3>
+          <div class="value" id="pendingRent">₹0</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Monthly Income</h2>
+          <span class="badge badge-success" id="incomeSummary">₹0</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Reports & Export</h2>
+        </div>
+        <div class="card-body">
+          <button class="btn btn-secondary btn-sm" onclick="exportExcel()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Export Excel
+          </button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Recent Tenants</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table>
+              <thead><tr><th>Name</th><th>Phone</th><th>Rent</th></tr></thead>
+              <tbody id="tenBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Recent Payments</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table>
+              <thead><tr><th>Tenant</th><th>Paid</th><th>Date</th></tr></thead>
+              <tbody id="payBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Analytics</h2>
+        </div>
+        <div class="card-body chart-container">
+          <canvas id="chart1"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script>
+  const db = firebase.firestore();
+  let chart1 = null;
+
+  loadDashboard();
+
+  async function loadDashboard() {
+    const tenantSnap = await db.collection("tenant").get();
+    const roomSnap = await db.collection("room").get();
+    const historySnap = await db.collection("history").get();
+
+    let totalTenants = tenantSnap.size;
+    let totalRooms = roomSnap.size;
+
+    let tenantRoomIds = new Set();
+    tenantSnap.forEach(t => tenantRoomIds.add(t.data().roomId));
+    let vacant = 0;
+    roomSnap.forEach(r => { if (!tenantRoomIds.has(r.id)) vacant++; });
+
+    let pendingRent = 0;
+    tenantSnap.forEach(t => pendingRent += t.data().rent);
+
+    let totalPaid = 0;
+    historySnap.forEach(h => totalPaid += h.data().paid);
+
+    document.getElementById("totalTenant").innerText = totalTenants;
+    document.getElementById("totalRooms").innerText = totalRooms;
+    document.getElementById("vacantRooms").innerText = vacant;
+    document.getElementById("pendingRent").innerText = "₹" + pendingRent;
+    document.getElementById("incomeSummary").innerText = "₹" + totalPaid;
+
+    const tenBody = document.getElementById("tenBody");
+    tenBody.innerHTML = "";
+    const lastTen = await db.collection("tenant").orderBy("name").limit(10).get();
+    lastTen.forEach(t => {
+      const d = t.data();
+      tenBody.innerHTML += `<tr><td>${d.name}</td><td>${d.phone}</td><td>₹${d.rent}</td></tr>`;
+    });
+
+    const payBody = document.getElementById("payBody");
+    payBody.innerHTML = "";
+    const lastPay = await db.collection("history").orderBy("timestamp", "desc").limit(10).get();
+    lastPay.forEach(p => {
+      const d = p.data();
+      payBody.innerHTML += `<tr><td>${d.tenantId}</td><td>₹${d.paid}</td><td>${new Date(d.timestamp).toLocaleString()}</td></tr>`;
+    });
+
+    if (chart1) chart1.destroy();
+    const ctx = document.getElementById("chart1");
+    chart1 = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: ["Pending Rent", "Total Income"],
+        datasets: [{
+          label: "Amount (₹)",
+          data: [pendingRent, totalPaid],
+          backgroundColor: ["#ef4444", "#10b981"]
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  function exportExcel() {
+    const table = document.createElement("table");
+    table.innerHTML = document.getElementById("tenBody").parentNode.innerHTML;
+    const wb = XLSX.utils.table_to_book(table);
+    XLSX.writeFile(wb, "report.xlsx");
+  }
+</script>
+<script src="auth.js"></script>

@@ -1,0 +1,108 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<div class="app-container">
+  <div class="main-content">
+    <div class="top-bar">
+      <button class="menu-btn" id="menuBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+      </button>
+      <span class="page-title">All Rooms</span>
+      <div class="top-bar-right"></div>
+    </div>
+    <div class="content-area">
+      <div class="card">
+        <div class="card-header">
+          <h2>Room List</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Room No</th>
+                  <th>Floor</th>
+                  <th>Rent</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="roomBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="editBox" style="display:none;">
+        <div class="card-header">
+          <h2>Edit Room Rent</h2>
+        </div>
+        <div class="card-body">
+          <div class="form-group">
+            <label>New Rent Amount</label>
+            <input type="number" id="newRent" class="form-control" placeholder="Enter new rent">
+          </div>
+          <button class="btn btn-primary btn-block" onclick="updateRent()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Update Rent
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script>
+  const db = firebase.firestore();
+  let currentRoomId = null;
+
+  db.collection("room").get().then(snap => {
+    const body = document.getElementById("roomBody");
+    snap.forEach(doc => {
+      const d = doc.data();
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${d.roomNo}</td>
+        <td>${d.floor}</td>
+        <td>₹${d.rent}</td>
+        <td><button class="btn btn-secondary btn-sm" onclick="editRoom('${doc.id}', ${d.rent})">Edit Rent</button></td>
+      `;
+      body.appendChild(tr);
+    });
+  });
+
+  function editRoom(id, rent) {
+    currentRoomId = id;
+    document.getElementById("editBox").style.display = "block";
+    document.getElementById("newRent").value = rent;
+    document.getElementById("editBox").scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function updateRent() {
+    const rent = parseInt(document.getElementById("newRent").value);
+
+    if (!rent || rent <= 0) {
+      Swal.fire("Error", "Enter a valid rent amount", "error");
+      return;
+    }
+
+    await db.collection("room").doc(currentRoomId).update({
+      rent: rent
+    });
+
+    const tenants = await db.collection("tenant").where("roomId", "==", currentRoomId).get();
+    for (let t of tenants.docs) {
+      await db.collection("tenant").doc(t.id).update({
+        rent: rent
+      });
+    }
+
+    Swal.fire("Success", "Rent updated successfully", "success");
+    setTimeout(() => location.reload(), 1200);
+  }
+</script>
+<script src="auth.js"></script>

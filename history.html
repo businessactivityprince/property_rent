@@ -1,0 +1,160 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<div class="app-container">
+  <div class="main-content">
+    <div class="top-bar">
+      <button class="menu-btn" id="menuBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+      </button>
+      <span class="page-title">Payment History</span>
+      <div class="top-bar-right"></div>
+    </div>
+    <div class="content-area">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <h3>Total Rent Received</h3>
+          <div class="value" id="totalPaid">₹0</div>
+        </div>
+        <div class="stat-card">
+          <h3>Advance Payments</h3>
+          <div class="value" id="totalAdvance">₹0</div>
+        </div>
+        <div class="stat-card">
+          <h3>Security Deposits</h3>
+          <div class="value" id="totalSecurity">₹0</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Full History</h2>
+          <div>
+            <button class="btn btn-secondary btn-sm" onclick="exportExcel()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Excel
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="exportPDF()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              PDF
+            </button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tenant ID</th>
+                  <th>Paid Amount</th>
+                  <th>Type</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="histBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script>
+  const db = firebase.firestore();
+  let fullHistory = [];
+
+  loadHistory();
+
+  async function loadHistory() {
+    const histSnap = await db.collection("history").orderBy("timestamp", "desc").get();
+    const tenantSnap = await db.collection("tenant").get();
+    let tenantData = {};
+    tenantSnap.forEach(t => tenantData[t.id] = t.data());
+
+    let totalPaid = 0;
+    let totalAdv = 0;
+    let totalSec = 0;
+
+    const body = document.getElementById("histBody");
+    body.innerHTML = "";
+
+    histSnap.forEach(h => {
+      const d = h.data();
+      const dt = new Date(d.timestamp).toLocaleString();
+      let type = "Rent Payment";
+      let badge = "badge-success";
+
+      if (d.paid === 0) {
+        type = "Refresh Cycle";
+        badge = "badge-warning";
+      } else if (d.paid < 0) {
+        type = "Advance";
+        badge = "badge-danger";
+      }
+
+      if (d.paid > 0) totalPaid += d.paid;
+      if (d.paid < 0) totalAdv += Math.abs(d.paid);
+
+      if (tenantData[d.tenantId] && tenantData[d.tenantId].securityDeposit) {
+        totalSec += parseInt(tenantData[d.tenantId].securityDeposit);
+      }
+
+      body.innerHTML += `
+        <tr>
+          <td>${d.tenantId.substring(0, 8)}...</td>
+          <td>₹${d.paid}</td>
+          <td><span class="badge ${badge}">${type}</span></td>
+          <td>${dt}</td>
+        </tr>
+      `;
+
+      fullHistory.push({
+        tenantId: d.tenantId,
+        paid: d.paid,
+        type: type,
+        date: dt
+      });
+    });
+
+    document.getElementById("totalPaid").innerText = "₹" + totalPaid;
+    document.getElementById("totalAdvance").innerText = "₹" + totalAdv;
+    document.getElementById("totalSecurity").innerText = "₹" + totalSec;
+  }
+
+  function exportExcel() {
+    const ws = XLSX.utils.json_to_sheet(fullHistory);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "History");
+    XLSX.writeFile(wb, "payment_history.xlsx");
+  }
+
+  function exportPDF() {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF();
+    pdf.setFontSize(18);
+    pdf.text("Payment History Report", 14, 20);
+    pdf.setFontSize(10);
+    let y = 35;
+    pdf.text("Tenant ID | Amount | Type | Date", 14, y);
+    y += 8;
+    pdf.line(14, y - 3, 196, y - 3);
+    fullHistory.forEach(h => {
+      if (y > 280) {
+        pdf.addPage();
+        y = 20;
+      }
+      pdf.text(`${h.tenantId.substring(0, 15)} | ₹${h.paid} | ${h.type} | ${h.date}`, 14, y);
+      y += 7;
+    });
+    pdf.save("payment_history.pdf");
+  }
+</script>
+<script src="auth.js"></script>

@@ -1,0 +1,69 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+
+<div class="app-container">
+  <div class="main-content">
+    <div class="top-bar">
+      <button class="menu-btn" id="menuBtn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+      </button>
+      <span class="page-title">All Tenants</span>
+      <div class="top-bar-right"></div>
+    </div>
+    <div class="content-area">
+      <div class="card">
+        <div class="card-header">
+          <h2>Tenant List</h2>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Photo</th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Rent</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script>
+  const db = firebase.firestore();
+
+  db.collection("tenant").get().then(snap => {
+    const body = document.getElementById("tableBody");
+    snap.forEach(doc => {
+      const d = doc.data();
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><img src="${d.photo}" alt="${d.name}"></td>
+        <td>${d.name}</td>
+        <td>${d.phone}</td>
+        <td>₹${d.rent}</td>
+        <td><button class="btn btn-primary btn-sm" onclick="openProfile('${doc.id}')">View Profile</button></td>
+      `;
+      body.appendChild(tr);
+    });
+  });
+
+  function openProfile(id) {
+    localStorage.setItem("tenant_id", id);
+    window.location.href = "profile.html";
+  }
+</script>
+<script src="auth.js"></script>
